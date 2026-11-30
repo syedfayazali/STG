@@ -238,8 +238,6 @@ async function runSearch(raw) {
   let hint = [];
   if (!g.exact.length && qk && !uv) { const h = await sb.rpc('catalogue_hint', { qk }); if (my !== searchSeq) return; hint = h.data || []; }
   res.innerHTML = renderResults({ ...g, query: q, uv, hint, truncated: (data || []).length >= MAX });
-  const add = $('#nr-add'); if (add) add.onclick = () => { sessionStorage.setItem('addq', q); location.hash = state.isAdmin ? '#/admin/inventory?add=1' : '#/login'; };
-  const imp = $('#nr-imp'); if (imp) imp.onclick = () => { location.hash = state.isAdmin ? '#/admin/import' : '#/login'; };
 }
 
 function boxBlock(b) {
@@ -264,7 +262,7 @@ function renderResults(d) {
   if (!d.exact.length && !d.others.length) {
     const known = (d.hint || []).length ? `<div class="banner info"><b>Known phone, no box assigned yet:</b> ${d.hint.map((h) => esc(h.brand + ' ' + h.model)).join(' · ')}. It is not in any box in the inventory, so there is no box number to show.${state.isAdmin ? ' <a href="#/admin/catalogue">Assign a box</a>' : ''}</div>` : '';
     return `${known}<div class="glass empty"><h2>No matching mobile found.</h2><p>No verified match was found for “${esc(d.query)}”. Check the spelling or try fewer words. A box number is only ever shown when it comes from the inventory.</p>
-    <div class="row"><a class="btn wa" href="https://wa.me/917981710834?text=${encodeURIComponent('Hello, I am looking for tempered glass for: ' + d.query)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>${state.isAdmin ? '<button class="btn primary" id="nr-add">Add New Model</button><button class="btn" id="nr-imp">Import Excel</button>' : ''}</div></div>`;
+    <div class="row"><a class="btn wa" href="https://wa.me/917981710834?text=${encodeURIComponent('Hello, I am looking for tempered glass for: ' + d.query)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a></div></div>`;
   }
   let html = '';
   if (d.exact.length) {
