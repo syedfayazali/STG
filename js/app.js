@@ -85,7 +85,7 @@ function render() {
 }
 
 function nav(active) {
-  return `<nav class="top"><a class="brandmark" href="#/" aria-label="Smart Tempered Glass home">${LOGO}<span>Smart</span> <b>Tempered Glass</b></a>
+  return `<nav class="top"><a class="brandmark" href="#/" aria-label="Smart Tempered Glass home"><img class="logoimg" src="assets/logo.png" alt="Smart Tempered Glass - Smart &amp; Quick" width="32" height="48"><span class="bt"><b>Tempered Glass Wholesale</b><small>All Types of Tempered Glass Available</small></span></a>
   <a class="nl hide-s ${active === 'home' ? 'on' : ''}" href="#/">Search</a>
   ${state.isAdmin ? `<a class="nl ${active === 'admin' ? 'on' : ''}" href="#/admin/dashboard">Admin</a>` : ''}
   ${state.session ? `<button class="nl" id="signout">Sign out</button>` : `<a class="nl" href="#/login">Sign in</a>`}</nav>`;
@@ -150,28 +150,45 @@ async function loadBrands() {
     if (!brandsCache.some((b) => String(b.brand).toLowerCase() === 'apple')) brandsCache = [...brandsCache, { brand: 'Apple', records: 0 }]; }
   return brandsCache;
 }
+async function loadStats() {
+  const el = $('#hstats'); if (!el) return;
+  const { data, error } = await sb.rpc('public_stats');
+  if (!$('#hstats')) return;
+  if (error || !data) { el.closest('section').hidden = true; return; }
+  const n = (v) => Number(v || 0).toLocaleString('en-IN');
+  el.innerHTML = `<h2>Box wise models available</h2><div class="sgrid"><div><b>${n(data.models)}</b><span>box wise models</span></div><div><b>${n(data.boxes)}</b><span>boxes</span></div><div><b>${n(data.brands)}</b><span>brands</span></div><div><b>${n(data.uv)}</b><span>UV glass models</span></div></div>`;
+}
 function viewHome() {
   app.innerHTML = `${nav('home')}<main class="wrap">
-  <section class="hero"><span class="kicker"><i></i> Tempered glass compatibility finder</span>
-    <h1>Find the right glass for <em>any phone</em>.</h1>
-    <p class="lead">Type a brand, model or model number. Get the box it lives in — instantly.</p>
+  <section class="hero"><span class="kicker"><i></i> Box Wise Data</span>
+    <h1>Quick Find Glass for <em>Any Model Phone</em></h1>
+    <p class="lead">Shows Exact Box Forever Available Stock</p>
     <form class="searchbar glass" id="sf" role="search"><label class="field">${ICON_SEARCH}<input id="q" type="search" placeholder="Search mobile model, brand or model number…" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-label="Search mobile model, brand or model number" value="${esc(lastQuery)}"></label>
     <button class="btn primary big">Search Inventory</button></form>
     <div class="chips" id="quick"></div>
-    <div class="wholesale"><span class="tag">Box wise data</span><span class="tag red">For wholesalers only</span><a class="callbtn" href="tel:+917981710834" aria-label="Call 7981710834">&#9742; 7981710834</a></div></section>
+    <div class="wholesale"><span class="tag red">For wholesalers only</span><a class="callbtn" href="tel:+917981710834" aria-label="Call 7981710834">&#9742; 7981710834</a><a class="wabtn" href="https://wa.me/917981710834?text=Hello%2C%20I%20need%20help%20with%20tempered%20glass" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp 7981710834">WhatsApp</a></div></section>
   <div class="results" id="res" aria-live="polite"></div>
   <div id="browse">
+    <section class="section"><div class="glass statscard" id="hstats"><div class="spin">Loading…</div></div></section>
     <section class="section"><h2>Browse by brand</h2><p class="sub">Tap a brand to see everything listed for it.</p><div class="brandgrid" id="brands"><div class="spin">Loading…</div></div></section>
-    <section class="section"><h2>How it works</h2><p class="sub">Three steps, no guesswork.</p><div class="steps">
-      <div class="glass step"><div class="n">1</div><h3>Type the phone</h3><p>Brand, model name or model number — spelling, spaces and capitals don't matter.</p></div>
-      <div class="glass step"><div class="n">2</div><h3>Read the box number</h3><p>Exact matches show first, big and clear. Same phone in several boxes? Every box is listed.</p></div>
-      <div class="glass step"><div class="n">3</div><h3>Pick the glass</h3><p>Nothing is guessed — if there's no verified match, we say so.</p></div></div></section>
+    <section class="section"><h2>How it works</h2><p class="sub">Three steps, no guesswork.</p>
+      <div class="glass stepscard">
+        <div class="srow"><div class="n">1</div><div><h3>Type the phone</h3><p>Brand, model name or model number — spelling, spaces and capitals don't matter.</p></div></div>
+        <div class="srow"><div class="n">2</div><div><h3>Read the box number</h3><p>Exact matches show first, big and clear. Same phone in several boxes? Every box is listed.</p></div></div>
+        <div class="srow"><div class="n">3</div><div><h3>Pick the glass</h3><p>Nothing is guessed — if there's no verified match, we say so.</p></div></div></div></section>
+    <section class="section"><h2>Available categories of tempered glass</h2>
+      <div class="glass catcard"><p>We offer a complete range including 2.5D, 3D, 6D, 8D, 8K, D Plus, 11D, privacy glass, matte finish, UV glue, and series from 200cc to 500cc for all major brands and more.</p>
+      <div class="catchips">${['2.5D', '3D', '6D', '8D', '8K', 'D Plus', '11D', 'Privacy glass', 'Matte finish', 'UV glue', '200cc – 500cc series'].map((c) => `<span>${c}</span>`).join('')}</div></div></section>
+    <section class="section"><div class="glass contactcard"><div><h2>Help, review, feedback or wholesale orders</h2><p>For help, review or feedback, and to buy tempered glass in wholesale, WhatsApp us on <b>7981710834</b>.</p></div>
+      <a class="btn wa" href="https://wa.me/917981710834?text=Hello%2C%20I%20want%20to%20buy%20tempered%20glass%20in%20wholesale" target="_blank" rel="noopener noreferrer">WhatsApp 7981710834</a></div></section>
+    <section class="section"><div class="glass sealcard"><img class="mascot" src="assets/mascot.png" alt="Smart Tempered Glass - Smart &amp; Quick" loading="lazy"><div class="sealwrap"><img class="seal" src="assets/seal.png" alt="New Trendz Innovations company seal - Smart &amp; Quick for your life" loading="lazy"><p><b>New Trendz Innovations</b><br>Smart &amp; Quick for your life</p></div></div></section>
   </div></main>
   <footer class="site">© ${new Date().getFullYear()} Smart Tempered Glass · <a href="#/login">Admin</a><span class="contact">Box wise data · For wholesalers only · <a href="tel:+917981710834">7981710834</a></span><span class="credit"><a class="hl" href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer" aria-label="HAYY LOGIC IT SOLUTIONS on LinkedIn"><img src="assets/hayylogic.png" alt="HAYY LOGIC" width="56" height="56"></a><span>Website designed and managed by <a href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer">HAYY LOGIC IT SOLUTIONS</a></span></span></footer>`;
   bindNav();
   const q = $('#q'); let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => runSearch(q.value), 230); });
   $('#sf').onsubmit = (e) => { e.preventDefault(); clearTimeout(t); runSearch(q.value); q.blur(); };
+  loadStats();
   loadBrands().then((b) => {
     const grid = $('#brands'); if (!grid) return;
     grid.innerHTML = b.map((x) => `<button class="glass brandtile" data-b="${esc(x.brand)}">${brandMark(x.brand)}<b>${esc(x.brand)}</b><span>${x.records ? `${fmt(x.records)} listing${x.records === 1 ? '' : 's'}` : 'Coming soon'}</span></button>`).join('') || '<p class="muted">No inventory yet.</p>';
@@ -247,7 +264,7 @@ function renderResults(d) {
   if (!d.exact.length && !d.others.length) {
     const known = (d.hint || []).length ? `<div class="banner info"><b>Known phone, no box assigned yet:</b> ${d.hint.map((h) => esc(h.brand + ' ' + h.model)).join(' · ')}. It is not in any box in the inventory, so there is no box number to show.${state.isAdmin ? ' <a href="#/admin/catalogue">Assign a box</a>' : ''}</div>` : '';
     return `${known}<div class="glass empty"><h2>No matching mobile found.</h2><p>No verified match was found for “${esc(d.query)}”. Check the spelling or try fewer words. A box number is only ever shown when it comes from the inventory.</p>
-    <div class="row"><button class="btn primary" id="nr-add">Add New Model</button><button class="btn" id="nr-imp">Import Excel</button></div></div>`;
+    <div class="row"><a class="btn wa" href="https://wa.me/917981710834?text=${encodeURIComponent('Hello, I am looking for tempered glass for: ' + d.query)}" target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>${state.isAdmin ? '<button class="btn primary" id="nr-add">Add New Model</button><button class="btn" id="nr-imp">Import Excel</button>' : ''}</div></div>`;
   }
   let html = '';
   if (d.exact.length) {
