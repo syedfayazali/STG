@@ -290,13 +290,13 @@ function renderResults(d) {
 }
 
 // ------------------------------------------------------------------ admin shell
-const TABS = [['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['import', 'Import / Export'], ['catalogue', 'Catalogue'], ['duplicates', 'Duplicates'], ['audit', 'Audit log'], ['account', 'Account']];
+const TABS = [['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['boxes', 'Boxes'], ['import', 'Import / Export'], ['catalogue', 'Catalogue'], ['duplicates', 'Duplicates'], ['audit', 'Audit log'], ['account', 'Account']];
 async function viewAdmin(tab) {
   app.innerHTML = `${nav('admin')}<div class="wrap wide"><div class="subnav">${TABS.map(([k, l]) => `<a href="#/admin/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div><div class="page" id="page"><div class="spin">Loading…</div></div></div>`;
   bindNav();
   const page = $('#page');
   try {
-    const views = { dashboard: viewDashboard, inventory: viewInventory, import: viewImport, catalogue: viewCatalogue, duplicates: viewDuplicates, audit: viewAudit, account: viewAccount };
+    const views = { dashboard: viewDashboard, inventory: viewInventory, boxes: viewBoxes, import: viewImport, catalogue: viewCatalogue, duplicates: viewDuplicates, audit: viewAudit, account: viewAccount };
     if (!views[tab]) page.innerHTML = '<p>Page not found.</p>'; else await views[tab](page);
   } catch (e) { page.innerHTML = `<div class="banner warn">${esc(friendly(e))}</div>`; }
 }
@@ -506,6 +506,38 @@ async function viewCatalogue(page) {
     }));
   };
   $('#cb').onchange = draw; $('#cq').oninput = draw; draw();
+}
+
+async function viewBoxes(page) {
+  const rows = must(await sb.rpc('box_summary'));
+  const map = new Map();
+  for (const r of rows) {
+    let b = map.get(r.box_key);
+    if (!b) { b = { key: r.box_key, no: r.box_number, sort: r.box_sort, label: r.label || '', code: r.code || '', models: 0, uv: 0, qty: 0, brands: [] }; map.set(r.box_key, b); }
+    b.models += Number(r.models); b.uv += Number(r.uv); b.qty += Number(r.qty); b.brands.push({ brand: r.brand || 'Other', n: Number(r.models) });
+  }
+  const boxes = [...map.values()].sort((a, b) => (a.sort ?? 1e15) - (b.sort ?? 1e15) || String(a.no).localeCompare(String(b.no), undefined, { numeric: true }));
+  boxes.forEach((b) => b.brands.sort((x, y) => y.n - x.n));
+  const total = boxes.reduce((t, b) => t + b.models, 0);
+  page.innerHTML = `<h2>Boxes</h2><p class="muted">Every box with the number of glass models inside. Tap a box to see the brands and models in it.</p>
+  <div class="stats"><div class="glass stat"><div class="v">${fmt(boxes.length)}</div><div class="k">Boxes</div></div><div class="glass stat"><div class="v">${fmt(total)}</div><div class="k">Glass models in boxes</div></div></div>
+  <div class="toolbar"><input id="bq" type="search" placeholder="Find a box number, brand or model…" style="flex:1;min-width:180px"></div><div class="boxgrid" id="bg"></div>`;
+  const draw = () => {
+    const q = key($('#bq').value);
+    const f = boxes.filter((b) => !q || key(b.no).includes(q) || key(b.label).includes(q) || b.brands.some((x) => key(x.brand).includes(q)));
+    $('#bg').innerHTML = f.length ? f.map((b) => `<button class="glass boxcard" data-k="${esc(b.key)}"><div class="bno">Box ${esc(b.no)}</div><div class="bn"><b>${fmt(b.models)}</b> model${b.models === 1 ? '' : 's'}${b.uv ? ` <i class="uvtag">${b.uv} UV</i>` : ''}</div><div class="bb">${b.brands.slice(0, 3).map((x) => `${esc(x.brand)} ${x.n}`).join(' · ')}${b.brands.length > 3 ? ` · +${b.brands.length - 3}` : ''}</div>${b.label ? `<div class="bl">${esc(b.label)}</div>` : ''}</button>`).join('') : '<p class="muted">No box found.</p>';
+    $$('.boxcard', $('#bg')).forEach((el) => (el.onclick = () => openBox(map.get(el.dataset.k))));
+  };
+  async function openBox(b) {
+    showDialog(`<h3>Box ${esc(b.no)}</h3><div class="spin">Loading…</div>`);
+    const { data, error } = await sb.from('inventory').select('id,brand,model,variant,quantity').eq('box_key', b.key).order('brand').order('model').limit(2000);
+    if (error) return showDialog(`<h3>Box ${esc(b.no)}</h3><div class="banner warn">${esc(friendly(error))}</div><div class="actions"><button class="btn" id="bclose">Close</button></div>`), ($('#bclose').onclick = closeDialog);
+    const by = new Map(); for (const r of data) { const k = r.brand || 'Other'; (by.get(k) || by.set(k, []).get(k)).push(r); }
+    const secs = [...by.entries()].sort((a, c) => c[1].length - a[1].length).map(([br, list]) => `<div class="bsec"><div class="bh">${brandMark(br, 'sm')}<b>${esc(br)}</b><span class="muted">${list.length} model${list.length === 1 ? '' : 's'}</span></div><div class="bchips">${list.map((r) => `<span class="${String(r.variant).toLowerCase() === 'uv' ? 'uv' : ''}">${esc(br === 'Apple' && /^\d/.test(r.model) ? 'iPhone ' + r.model : r.model)}${String(r.variant).toLowerCase() === 'uv' ? ' · UV' : ''}${r.quantity != null ? ` · ${r.quantity} pcs` : ''}</span>`).join('')}</div></div>`).join('');
+    showDialog(`<h3>Box ${esc(b.no)} <span class="muted" style="font-weight:600;font-size:15px">· ${fmt(data.length)} glass model${data.length === 1 ? '' : 's'} · ${by.size} brand${by.size === 1 ? '' : 's'}</span></h3>${b.label ? `<p class="muted" style="margin:0 0 6px">Box card: ${esc(b.label)}${b.code ? ` · Code ${esc(b.code)}` : ''}</p>` : ''}<div class="bbody">${secs}</div><div class="actions"><a class="btn" href="#/admin/inventory" id="binv">Open inventory</a><button class="btn primary" id="bclose">Close</button></div>`);
+    $('#bclose').onclick = closeDialog; $('#binv').onclick = closeDialog;
+  }
+  $('#bq').oninput = draw; draw();
 }
 
 async function viewDuplicates(page) {

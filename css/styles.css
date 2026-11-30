@@ -257,3 +257,10 @@ footer.site .credit .hl img { display: block; width: 56px; height: 56px; border-
 .contactcard { padding: 22px; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .contactcard h2 { margin: 0 0 6px; font-size: 21px; font-weight: 800; } .contactcard p { margin: 0; color: var(--muted); max-width: 520px; }
 .sealcard { padding: 22px; display: flex; gap: 22px; align-items: center; justify-content: center; flex-wrap: wrap; text-align: center; }
 .sealcard .mascot { height: 220px; width: auto; border-radius: 16px; background: #f8f7f2; } .sealwrap { display: flex; flex-direction: column; align-items: center; gap: 10px; } .sealwrap .seal { width: 150px; height: 150px; border-radius: 50%; box-shadow: 0 8px 26px rgba(0,0,0,.45); } .sealwrap p { margin: 0; color: var(--muted); line-height: 1.4; } .sealwrap b { color: #f6d57a; }
+
+.boxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+.boxcard { text-align: left; padding: 14px 16px; cursor: pointer; color: inherit; font: inherit; border: 0; }
+.boxcard .bno { font-size: 22px; font-weight: 850; color: #f6d57a; } .boxcard .bn { margin-top: 2px; } .boxcard .bn b { font-size: 20px; }
+.boxcard .bb { margin-top: 6px; color: var(--muted); font-size: 13px; } .boxcard .bl { margin-top: 6px; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbody { max-height: 58vh; overflow: auto; margin: 10px 0; } .bsec { margin-bottom: 14px; } .bh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .bh .muted { margin-left: auto; font-size: 13px; }
+.bchips { display: flex; flex-wrap: wrap; gap: 6px; } .bchips span { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); } .bchips span.uv { background: rgba(139,92,246,.25); border-color: rgba(139,92,246,.6); }
