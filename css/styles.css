@@ -264,3 +264,8 @@ footer.site .credit .hl img { display: block; width: 56px; height: 56px; border-
 .boxcard .bb { margin-top: 6px; color: var(--muted); font-size: 13px; } .boxcard .bl { margin-top: 6px; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bbody { max-height: 58vh; overflow: auto; margin: 10px 0; } .bsec { margin-bottom: 14px; } .bh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .bh .muted { margin-left: auto; font-size: 13px; }
 .bchips { display: flex; flex-wrap: wrap; gap: 6px; } .bchips span { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); } .bchips span.uv { background: rgba(139,92,246,.25); border-color: rgba(139,92,246,.6); }
+
+.hero { padding-top: clamp(18px, 3vw, 36px); }
+.bannerwrap { display: block; margin: 0 auto 22px; max-width: 720px; border-radius: 22px; overflow: hidden; border: 1.5px solid var(--edge-soft); box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+.banner { display: block; width: 100%; height: auto; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -160,13 +160,12 @@ async function loadStats() {
 }
 function viewHome() {
   app.innerHTML = `${nav('home')}<main class="wrap">
-  <section class="hero"><span class="kicker"><i></i> Box Wise Data</span>
-    <h1>Quick Find Glass for <em>Any Model Phone</em></h1>
-    <p class="lead">Shows Exact Box Forever Available Stock</p>
+  <section class="hero"><picture class="bannerwrap"><source media="(max-width: 700px)" srcset="assets/banner-sm.jpg"><img class="banner" src="assets/banner.jpg" width="1376" height="768" alt="STG Wholesale Tempered Glass - Box Wise Data. Quick Find Glass for Any Model Phone. Shows Exact Box, Forever Available Stock"></picture>
+    <h1 class="sr">Quick Find Glass for Any Model Phone</h1>
     <form class="searchbar glass" id="sf" role="search"><label class="field">${ICON_SEARCH}<input id="q" type="search" placeholder="Search mobile model, brand or model number…" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-label="Search mobile model, brand or model number" value="${esc(lastQuery)}"></label>
     <button class="btn primary big">Search Inventory</button></form>
     <div class="chips" id="quick"></div>
-    <div class="wholesale"><span class="tag red">For wholesalers only</span><a class="callbtn" href="tel:+917981710834" aria-label="Call 7981710834">&#9742; 7981710834</a><a class="wabtn" href="https://wa.me/917981710834?text=Hello%2C%20I%20need%20help%20with%20tempered%20glass" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp 7981710834">WhatsApp</a></div></section>
+    <div class="wholesale"><span class="tag red">Smart &amp; Quick</span><a class="callbtn" href="tel:+917981710834" aria-label="Call 7981710834">&#9742; 7981710834</a><a class="wabtn" href="https://wa.me/917981710834?text=Hello%2C%20I%20need%20help%20with%20tempered%20glass" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp 7981710834">WhatsApp</a></div></section>
   <div class="results" id="res" aria-live="polite"></div>
   <div id="browse">
     <section class="section"><div class="glass statscard" id="hstats"><div class="spin">Loading…</div></div></section>
@@ -183,7 +182,7 @@ function viewHome() {
       <a class="btn wa" href="https://wa.me/917981710834?text=Hello%2C%20I%20want%20to%20buy%20tempered%20glass%20in%20wholesale" target="_blank" rel="noopener noreferrer">WhatsApp 7981710834</a></div></section>
     <section class="section"><div class="glass sealcard"><img class="mascot" src="assets/mascot.png" alt="Smart Tempered Glass - Smart &amp; Quick" loading="lazy"><div class="sealwrap"><img class="seal" src="assets/seal.png" alt="New Trendz Innovations company seal - Smart &amp; Quick for your life" loading="lazy"><p><b>New Trendz Innovations</b><br>Smart &amp; Quick for your life</p></div></div></section>
   </div></main>
-  <footer class="site">© ${new Date().getFullYear()} Smart Tempered Glass · <a href="#/login">Admin</a><span class="contact">Box wise data · For wholesalers only · <a href="tel:+917981710834">7981710834</a></span><span class="credit"><a class="hl" href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer" aria-label="HAYY LOGIC IT SOLUTIONS on LinkedIn"><img src="assets/hayylogic.png" alt="HAYY LOGIC" width="56" height="56"></a><span>Website designed and managed by <a href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer">HAYY LOGIC IT SOLUTIONS</a></span></span></footer>`;
+  <footer class="site">© ${new Date().getFullYear()} Smart Tempered Glass · <a href="#/login">Admin</a><span class="contact">Box wise data · Smart &amp; Quick · <a href="tel:+917981710834">7981710834</a></span><span class="credit"><a class="hl" href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer" aria-label="HAYY LOGIC IT SOLUTIONS on LinkedIn"><img src="assets/hayylogic.png" alt="HAYY LOGIC" width="56" height="56"></a><span>Website designed and managed by <a href="https://www.linkedin.com/company/hayylogics/" target="_blank" rel="noopener noreferrer">HAYY LOGIC IT SOLUTIONS</a></span></span></footer>`;
   bindNav();
   const q = $('#q'); let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => runSearch(q.value), 230); });
