@@ -27,6 +27,36 @@ export function readWorkbook(arrayBuffer) {
   return sheets;
 }
 
+
+export const KNOWN_BRANDS = [...new Set(Object.values(BRAND_NAMES))];
+/** Look at every sheet in a workbook and decide which one holds the glass list, and in which layout. Nothing is guessed silently: the result is shown to the admin. */
+export function pickSheet(sheets) {
+  let best = null;
+  sheets.forEach((s, i) => {
+    const name = hkey(s.name);
+    if (/readme|instruction|lists?$|duplicat|flag|summary|boxmaster/.test(name)) return;
+    const flat = suggestFlat(s.headers), hasBrandCol = !!flat.brand;
+    const flatOk = !!(flat.model && flat.box_number);
+    const chart = suggestChart(s.headers), chartOk = chart.brandColumns.length >= 3;
+    let score = 0, mode = '';
+    if (flatOk) { score = 50 + (hasBrandCol ? 20 : 0) + (flat.variant ? 5 : 0) + (/glassdata|inventory/.test(name) ? 25 : 0); mode = 'flat'; }
+    if (chartOk && chart.brandColumns.length * 5 + 40 > score) { score = chart.brandColumns.length * 5 + 40; mode = 'chart'; }
+    if (score && (!best || score > best.score)) best = { index: i, mode, score };
+  });
+  return best;
+}
+/** Box numbers listed on a "Box Master" sheet (if the file has one) so new boxes in Glass Data can be recognised. */
+export function boxMasterKeys(sheets, info) {
+  const out = new Set();
+  for (const s of sheets) {
+    if (hkey(s.name) !== 'boxmaster') continue;
+    const bi = s.headers.findIndex((h) => hkey(h) === 'boxnumber'); if (bi < 0) continue;
+    const li = s.headers.findIndex((h) => /^boxlabel/.test(hkey(h))), ci = s.headers.findIndex((h) => hkey(h) === 'code');
+    for (const r of s.rows) { const v = clean(r[bi]); if (!v) continue; out.add(hkey(v)); if (info) info.set(hkey(v), { label: li >= 0 ? clean(r[li]) : '', code: ci >= 0 ? clean(r[ci]) : '' }); }
+  }
+  return out;
+}
+
 export function detectMode(headers) {
   const hk = headers.map((h) => hkey(h));
   const hasBox = hk.some((h) => SYNONYMS.box_number.includes(h));
@@ -202,18 +232,36 @@ export function analyze(sheet, cfg, existing) {
       const rec = Object.fromEntries(FIELDS.map((f) => [f, get(f)]));
       rec.brand = canonBrand(rec.brand);
       const data = { brand: rec.brand, model: rec.model, model_number: rec.model_number, box_number: rec.box_number };
+      if (!rec.model && !rec.box_number && !rec.brand) return;            // completely empty line (e.g. formula-only rows)
       if (!rec.model) return err(rowNo, 'Missing model name', data);
       if (!rec.box_number) return err(rowNo, 'Missing box number', data);
+      if (map.brand && !rec.brand) return err(rowNo, 'Missing brand', data);
+      if (rec.brand && cfg.knownBrands && !cfg.knownBrands.has(key(rec.brand))) return err(rowNo, `Brand "${rec.brand}" is not a known brand. Check the spelling (or add the brand first)`, data);
       if (rec.quantity === '') rec.quantity = null;
       else if (!/^\d+$/.test(rec.quantity)) return err(rowNo, `Quantity "${rec.quantity}" is not a whole number`, data);
       else rec.quantity = Number(rec.quantity);
+      if (rec.variant) { if (/^uv(\s*(glass|glue))?$/i.test(rec.variant)) rec.variant = 'UV'; else if (cfg.strictVariant) return err(rowNo, `Variant "${rec.variant}" must be empty or UV`, data); }
       rec.extra = {};
+      const bi = cfg.boxInfo && cfg.boxInfo.get(hkey(rec.box_number)); if (bi) { if (bi.label) rec.extra.poster_model = bi.label; if (bi.code) rec.extra.box_code = bi.code; }
       if (cfg.flat?.keepExtra) sheet.headers.forEach((h, j) => { if (!mapped.has(h) && clean(r[j])) rec.extra[h] = clean(r[j]); });
       rec.review_reason = rec.brand ? '' : 'No brand given';
+      // Several models joined with "/" in one cell: split into separate records (same rules as the chart import)
+      if (cfg.splitModels !== false && /[\/,;]/.test(rec.model)) {
+        const parts = parseChartCell(rec.model, rec.brand || '');
+        if (parts.length > 1) { for (const m of parts) cand.push({ row: rowNo, rec: { ...rec, brand: rec.brand || m.brand, model: m.model, variant: rec.variant || m.glass || '', notes: rec.notes || 'Split from "' + rec.model + '"' } }); return; }
+        if (parts.length === 1) rec.model = parts[0].model;
+      }
       cand.push({ row: rowNo, rec });
     });
   }
 
+  if (cfg.knownBoxes && cfg.knownBoxes.size && !cfg.allowNewBoxes) {
+    for (let i = cand.length - 1; i >= 0; i--) {
+      const bk = hkey(cand[i].rec.box_number);
+      if (!cfg.knownBoxes.has(bk)) { err(cand[i].row, `Box ${cand[i].rec.box_number} does not exist yet. Check the number, or tick "Allow new boxes"`, { brand: cand[i].rec.brand, model: cand[i].rec.model, model_number: '', box_number: cand[i].rec.box_number }); cand.splice(i, 1); }
+    }
+    errors.sort((a, b) => a.row - b.row);
+  }
   const seen = new Map(), toImport = [], dupFile = [], dupDb = [];
   for (const c of cand) {
     const k = recordKeys(c.rec);

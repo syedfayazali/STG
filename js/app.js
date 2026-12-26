@@ -1,7 +1,7 @@
 // Smart Tempered Glass — single-page app (no build step). Talks to the "stg" Supabase project.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { words, key, boxKey, recordKeys } from './normalize.js';
-import { readWorkbook, detectMode, suggestFlat, suggestChart, analyze, toDbRow, FIELD_LABELS, TEMPLATE_HEADERS, downloadXlsx, downloadTemplate } from './importer.js';
+import { words, key, boxKey, recordKeys, canonBrand } from './normalize.js';
+import { readWorkbook, detectMode, suggestFlat, suggestChart, analyze, toDbRow, pickSheet, boxMasterKeys, KNOWN_BRANDS, parseChartCell, FIELD_LABELS, TEMPLATE_HEADERS, downloadXlsx, downloadTemplate } from './importer.js';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const $ = (s, el = document) => el.querySelector(s);
@@ -342,7 +342,7 @@ async function viewInventory(page) {
   if (qs.get('review') === '1') inv.review = true;
   const brands = must(await sb.rpc('public_brands'));
   page.innerHTML = `<h2>Inventory</h2>
-  <div class="toolbar"><button class="btn primary" id="add">+ Add model</button><a class="btn" href="#/admin/import">Import Excel</a><button class="btn" id="export">Export to Excel</button></div>
+  <div class="toolbar"><button class="btn primary" id="add">+ Add glass</button><a class="btn" href="#/admin/import">Import Excel</a><button class="btn" id="export">Export to Excel</button></div>
   <div class="toolbar"><input id="f-q" type="search" placeholder="Search…" value="${esc(inv.q)}" style="flex:1 1 200px"><select id="f-brand"><option value="">All brands</option>${brands.map((b) => `<option value="${esc(b.brand)}" ${inv.brand === b.brand ? 'selected' : ''}>${esc(b.brand)} (${b.records})</option>`).join('')}</select>
   <input id="f-box" placeholder="Box number" style="width:140px" value="${esc(inv.box)}">
   <select id="f-sort">${[['newest', 'Newest first'], ['brand', 'Brand / model'], ['model', 'Model'], ['box', 'Box number'], ['updated', 'Recently updated']].map(([v, l]) => `<option value="${v}" ${inv.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -394,14 +394,14 @@ async function viewInventory(page) {
   const refilter = () => { inv.q = $('#f-q').value; inv.box = $('#f-box').value; inv.brand = $('#f-brand').value; inv.sort = $('#f-sort').value; inv.review = $('#f-review').checked; inv.page = 1; inv.batch = ''; load(); };
   ['#f-q', '#f-box'].forEach((s) => $(s).addEventListener('input', () => { clearTimeout(t); t = setTimeout(refilter, 300); }));
   ['#f-brand', '#f-sort', '#f-review'].forEach((s) => $(s).addEventListener('change', refilter));
-  $('#add').onclick = () => editDialog(null, load);
+  $('#add').onclick = () => addGlassDialog({}, load);
   $('#export').onclick = async () => {
     const b = $('#export'); b.disabled = true; b.textContent = 'Preparing…';
     try { await exportAll(inv); } catch (e) { toast(friendly(e)); }
     b.disabled = false; b.textContent = 'Export to Excel';
   };
   await load();
-  if (qs.get('add') === '1') { editDialog(null, load, sessionStorage.getItem('addq') || ''); history.replaceState(null, '', '#/admin/inventory'); }
+  if (qs.get('add') === '1') { addGlassDialog({}, load); history.replaceState(null, '', '#/admin/inventory'); }
 }
 
 async function exportAll(filters) {
@@ -428,6 +428,82 @@ function sanitize(fd) {
   r.extra = {}; for (const [k, v] of Object.entries(fd.extra || {})) { if (c(k) && c(v)) r.extra[c(k)] = c(v); }
   return r;
 }
+
+// ------------------------------------------------------------------ guided "Add glass" (no free typing of box or brand)
+async function loadBoxes() {
+  const rows = must(await sb.rpc('box_summary')), map = new Map();
+  for (const r of rows) {
+    let b = map.get(r.box_key);
+    if (!b) { b = { key: r.box_key, no: String(r.box_number), sort: r.box_sort, label: r.label || '', code: r.code || '', models: 0 }; map.set(r.box_key, b); }
+    b.models += Number(r.models);
+  }
+  return [...map.values()].sort((a, b) => (a.sort ?? 1e15) - (b.sort ?? 1e15) || a.no.localeCompare(b.no, undefined, { numeric: true }));
+}
+async function addGlassDialog(pre = {}, onSaved = () => {}) {
+  showDialog('<h3>Add glass</h3><div class="spin">Loading boxes…</div>');
+  let boxes, brandRows;
+  try { boxes = await loadBoxes(); brandRows = must(await sb.rpc('public_brands')); }
+  catch (e) { showDialog(`<h3>Add glass</h3><div class="banner warn">${esc(friendly(e))}</div><div class="actions"><button class="btn" id="agx">Close</button></div>`); $('#agx').onclick = closeDialog; return; }
+  const brands = [...new Set([...KNOWN_BRANDS, ...brandRows.map((b) => b.brand)])].sort((a, b) => a.localeCompare(b));
+  const byKey = new Map(boxes.map((b) => [b.key, b]));
+  showDialog(`<h3>Add glass</h3><p class="muted" style="margin:0 0 10px">Choose the box and the brand from the lists, then type the models. The page checks every model before anything is saved.</p>
+  <form id="ag"><div class="form">
+    <label class="f full">1. Box (pick from the list)<select id="ag-box"><option value="">Choose the box…</option>${boxes.map((b) => `<option value="${esc(b.key)}" ${pre.boxKey === b.key ? 'selected' : ''}>Box ${esc(b.no)}${b.label ? ' — ' + esc(b.label) : ''} (${fmt(b.models)} models)</option>`).join('')}<option value="__new">➕ A brand-new box that is not in this list…</option></select></label>
+    <div class="f full" id="ag-newwrap" hidden><div class="banner info" style="margin:0">Only use this when you have really created a new box. Check the number twice.</div><input id="ag-newno" placeholder="New box number" inputmode="numeric" style="margin-top:6px"><input id="ag-newlabel" placeholder="Label printed on the box (optional)" style="margin-top:6px"></div>
+    <label class="f">2. Brand<select id="ag-brand"><option value="">Choose the brand…</option>${brands.map((b) => `<option ${pre.brand === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+    <div class="f">3. Type of glass<div class="seg"><label><input type="radio" name="agv" value="" checked> Normal</label><label><input type="radio" name="agv" value="UV"> UV glass</label></div></div>
+    <label class="f full">4. Phone models<textarea id="ag-models" rows="3" placeholder="One per line, or separate with /   Example:  A57 / A57 5G / NARZO 80X"></textarea></label>
+  </div>
+  <div id="ag-prev" class="agprev"></div><div class="err" id="ag-err"></div>
+  <div class="actions"><button type="button" class="btn" id="ag-cancel">Cancel</button><button class="btn primary" id="ag-go" disabled>Add</button></div></form>`);
+  const $b = $('#ag-box'), $br = $('#ag-brand'), $m = $('#ag-models'), $p = $('#ag-prev'), $go = $('#ag-go');
+  let found = [], seq = 0, items = [];
+  const curBox = () => ($b.value === '__new' ? { key: boxKey($('#ag-newno').value), no: $('#ag-newno').value.trim().replace(/\s+/g, ' '), label: $('#ag-newlabel').value.trim(), code: '', isNew: true } : byKey.get($b.value) || null);
+  const variantOf = () => ($('input[name=agv]:checked').value);
+  const refresh = async () => {
+    $('#ag-newwrap').hidden = $b.value !== '__new';
+    const box = curBox(), brand = $br.value, mine = ++seq;
+    const parsed = $m.value.trim() ? parseChartCell($m.value, brand) : [];
+    const seen = new Set(); const list = [];
+    for (const m of parsed) { const k = key(m.model); if (!k || seen.has(k)) continue; seen.add(k); list.push({ model: m.model, uv: !!m.glass }); }
+    found = [];
+    if (brand && list.length) { const { data } = await sb.from('inventory').select('model,model_key,box_key,box_number,variant').eq('brand_key', key(brand)).in('model_key', list.map((x) => key(x.model))).limit(1000); if (mine !== seq) return; found = data || []; }
+    items = list.map((x) => {
+      const v = variantOf() || (x.uv ? 'UV' : ''), mk = key(x.model), same = box && found.some((f) => f.model_key === mk && f.box_key === box.key && String(f.variant || '').toUpperCase() === v);
+      const other = [...new Set(found.filter((f) => f.model_key === mk && (!box || f.box_key !== box.key)).map((f) => f.box_number))];
+      return { ...x, v, same, other, on: !same };
+    });
+    draw();
+  };
+  const draw = () => {
+    const box = curBox(), brand = $br.value, n = items.filter((i) => i.on).length;
+    $p.innerHTML = items.length ? items.map((i, ix) => `<label class="agrow ${i.same ? 'bad' : i.other.length ? 'warn' : 'good'}"><input type="checkbox" data-i="${ix}" ${i.on ? 'checked' : ''} ${i.same ? 'disabled' : ''}><b>${esc(brand ? brand + ' ' : '')}${esc(i.model)}</b>${i.v ? '<i class="uvtag">UV</i>' : ''}<span>${i.same ? 'already in this box — will not be added again' : i.other.length ? 'also in box ' + esc(i.other.join(', ')) + ' (that is fine, it can be in several boxes)' : 'new'}</span></label>`).join('') : '<p class="muted" style="margin:6px 0">Models you type will be listed here with a check.</p>';
+    $$('input[data-i]', $p).forEach((c) => (c.onchange = () => { items[+c.dataset.i].on = c.checked; draw(); }));
+    const ready = box && box.no && brand && n > 0;
+    $go.disabled = !ready; $go.textContent = ready ? `Add ${n} glass${n === 1 ? '' : 'es'} to Box ${box.no}` : 'Add';
+  };
+  let t; const later = () => { clearTimeout(t); t = setTimeout(refresh, 250); };
+  $b.onchange = refresh; $br.onchange = refresh; $m.oninput = later; $('#ag-newno').oninput = later; $$('input[name=agv]').forEach((r) => (r.onchange = refresh));
+  $('#ag-cancel').onclick = closeDialog;
+  $('#ag').onsubmit = async (e) => {
+    e.preventDefault(); $('#ag-err').textContent = ''; $go.disabled = true;
+    const box = curBox(), brand = canonBrand($br.value), chosen = items.filter((i) => i.on);
+    try {
+      if (box.isNew) {
+        if (!/^[A-Za-z0-9][A-Za-z0-9\-\/ ]{0,19}$/.test(box.no)) throw new Error('Enter a valid new box number (letters, numbers or dashes only).');
+        if (byKey.has(box.key)) throw new Error(`Box ${box.no} already exists. Choose it from the list instead.`);
+        if (!(await confirmDialog(`Create a <b>new box ${esc(box.no)}</b> and put ${chosen.length} glass${chosen.length === 1 ? '' : 'es'} in it?`, 'Create box', false))) { $go.disabled = false; return addGlassDialog({ ...pre, brand }, onSaved); }
+      }
+      const extra = { ...(box.label ? { poster_model: box.label } : {}), ...(box.code ? { box_code: box.code } : {}) };
+      const rows = chosen.map((i) => { const rec = { brand, model: i.model, model_number: '', box_number: box.no, variant: i.v, ram: '', storage: '', color: '', imei: '', quantity: null, notes: '', extra, review_reason: '' }; return toDbRow(rec, null, 'manual'); });
+      const { data, error } = await sb.from('inventory').insert(rows).select('id'); if (error) throw error;
+      await audit(`Added ${rows.length} glass${rows.length === 1 ? '' : 'es'} to box ${box.no}: ${brand} ${chosen.map((i) => i.model + (i.v ? ' (UV)' : '')).join(', ')}`.slice(0, 500), data?.[0]?.id ?? null);
+      brandsCache = null; closeDialog(); toast(`Added ${rows.length} to Box ${box.no}`); onSaved();
+    } catch (er) { $('#ag-err').textContent = friendly(er); $go.disabled = false; }
+  };
+  refresh();
+}
+
 function editDialog(rec, onSaved, prefillModel = '') {
   const r = rec || { brand: '', model: prefillModel, model_number: '', box_number: '', variant: '', ram: '', storage: '', color: '', imei: '', quantity: null, notes: '', extra: {}, review_reason: '' };
   const f = (name, label, o = {}) => `<label class="f ${o.full ? 'full' : ''}">${label}${o.area ? `<textarea name="${name}" rows="2">${esc(r[name])}</textarea>` : `<input name="${name}" value="${esc(r[name] ?? '')}" ${o.req ? 'required' : ''} ${o.num ? 'type="number" min="0" step="1" inputmode="numeric"' : ''}>`}</label>`;
@@ -532,8 +608,8 @@ async function viewBoxes(page) {
     if (error) return showDialog(`<h3>Box ${esc(b.no)}</h3><div class="banner warn">${esc(friendly(error))}</div><div class="actions"><button class="btn" id="bclose">Close</button></div>`), ($('#bclose').onclick = closeDialog);
     const by = new Map(); for (const r of data) { const k = r.brand || 'Other'; (by.get(k) || by.set(k, []).get(k)).push(r); }
     const secs = [...by.entries()].sort((a, c) => c[1].length - a[1].length).map(([br, list]) => `<div class="bsec"><div class="bh">${brandMark(br, 'sm')}<b>${esc(br)}</b><span class="muted">${list.length} model${list.length === 1 ? '' : 's'}</span></div><div class="bchips">${list.map((r) => `<span class="${String(r.variant).toLowerCase() === 'uv' ? 'uv' : ''}">${esc(br === 'Apple' && /^\d/.test(r.model) ? 'iPhone ' + r.model : r.model)}${String(r.variant).toLowerCase() === 'uv' ? ' · UV' : ''}${r.quantity != null ? ` · ${r.quantity} pcs` : ''}</span>`).join('')}</div></div>`).join('');
-    showDialog(`<h3>Box ${esc(b.no)} <span class="muted" style="font-weight:600;font-size:15px">· ${fmt(data.length)} glass model${data.length === 1 ? '' : 's'} · ${by.size} brand${by.size === 1 ? '' : 's'}</span></h3>${b.label ? `<p class="muted" style="margin:0 0 6px">Box card: ${esc(b.label)}${b.code ? ` · Code ${esc(b.code)}` : ''}</p>` : ''}<div class="bbody">${secs}</div><div class="actions"><a class="btn" href="#/admin/inventory" id="binv">Open inventory</a><button class="btn primary" id="bclose">Close</button></div>`);
-    $('#bclose').onclick = closeDialog; $('#binv').onclick = closeDialog;
+    showDialog(`<h3>Box ${esc(b.no)} <span class="muted" style="font-weight:600;font-size:15px">· ${fmt(data.length)} glass model${data.length === 1 ? '' : 's'} · ${by.size} brand${by.size === 1 ? '' : 's'}</span></h3>${b.label ? `<p class="muted" style="margin:0 0 6px">Box card: ${esc(b.label)}${b.code ? ` · Code ${esc(b.code)}` : ''}</p>` : ''}<div class="bbody">${secs}</div><div class="actions"><a class="btn" href="#/admin/inventory" id="binv">Open inventory</a><button class="btn" id="badd">＋ Add glass to this box</button><button class="btn primary" id="bclose">Close</button></div>`);
+    $('#bclose').onclick = closeDialog; $('#binv').onclick = closeDialog; $('#badd').onclick = () => addGlassDialog({ boxKey: b.key }, () => viewBoxes(page));
   }
   $('#bq').oninput = draw; draw();
 }
@@ -583,7 +659,7 @@ async function viewImport(page) {
       if (!sheets.length) throw new Error('The file has no data rows (a header row plus at least one row is needed).');
       $('#drop').innerHTML = `<b>${esc(file.name)}</b> <span class="muted">— choose another file to replace</span><input type="file" id="file" accept=".xlsx,.xls" hidden>`;
       $('#file').onchange = (e) => handle(e.target.files[0]);
-      wizard(sheets, file.name);
+      const boxInfo = new Map(); wizard(sheets, file.name, pickSheet(sheets), boxMasterKeys(sheets, boxInfo), boxInfo);
     } catch (e) { $('#ue').textContent = e.message.includes('has no data') ? e.message : 'Could not read that file. Please upload a valid .xlsx or .xls file.'; }
   };
   $('#file').onchange = (e) => handle(e.target.files[0]);
@@ -592,15 +668,18 @@ async function viewImport(page) {
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); handle(e.dataTransfer.files[0]); };
 }
 
-function wizard(sheets, filename) {
+function wizard(sheets, filename, pick, boxFile = new Set(), boxInfo = new Map()) {
   const wiz = $('#wiz');
   const draw = (si) => {
-    const s = sheets[si]; const mode0 = detectMode(s.headers), flat = suggestFlat(s.headers), chart = suggestChart(s.headers);
+    const s = sheets[si]; const mode0 = pick && pick.index === si ? pick.mode : detectMode(s.headers), flat = suggestFlat(s.headers), chart = suggestChart(s.headers);
     const opts = (cur, blank) => `${blank ? '<option value="">— none —</option>' : ''}${s.headers.map((h) => `<option ${h === cur ? 'selected' : ''}>${esc(h)}</option>`).join('')}`;
     wiz.innerHTML = `<div class="glass panel"><h3>2. Match your columns</h3>
+      ${pick ? `<div class="banner ok" style="margin:0 0 10px">✔ Recognised automatically: sheet <b>${esc(sheets[pick.index].name)}</b>, layout <b>${pick.mode === 'flat' ? 'one row per glass' : 'box chart'}</b>. Columns are already matched — just press <b>Preview import</b>.</div>` : '<div class="banner warn" style="margin:0 0 10px">Could not recognise this file automatically. Match the columns below carefully.</div>'}
       <div class="toolbar">${sheets.length > 1 ? `<label>Sheet <select id="sheet">${sheets.map((x, i) => `<option value="${i}" ${i === si ? 'selected' : ''}>${esc(x.name)} (${x.rows.length} rows)</option>`).join('')}</select></label>` : `<span class="muted">${s.rows.length} data rows</span>`}
       <label>File layout <select id="mode"><option value="flat" ${mode0 === 'flat' ? 'selected' : ''}>One row per phone (Brand, Model, Box…)</option><option value="chart" ${mode0 === 'chart' ? 'selected' : ''}>Compatibility chart (a row per box, a column per brand)</option></select></label></div>
       <div id="cfg"></div><label class="chip chk" style="margin-top:12px"><input type="checkbox" id="skip" checked> Skip rows that already exist in the inventory</label>
+      <label class="chip chk" style="margin-top:8px"><input type="checkbox" id="allownew"> Allow box numbers that do not exist yet (leave off to catch typing mistakes)</label>
+      <label class="chip chk" style="margin-top:8px"><input type="checkbox" id="replace"> <b>Replace the whole inventory</b> with this file (use when this file is the master copy)</label>
       <div style="margin-top:14px"><button class="btn primary" id="prev">Preview import</button></div><div class="err" id="we"></div></div><div id="preview"></div>`;
     const drawCfg = () => {
       if ($('#mode').value === 'flat') {
@@ -625,13 +704,21 @@ function wizard(sheets, filename) {
     $('#prev').onclick = async () => {
       $('#we').textContent = ''; $('#preview').innerHTML = '<div class="spin">Checking the data…</div>';
       try {
-        const existing = new Set(must(await sb.rpc('existing_keys')));
-        const cfg = config(); const a = analyze(s, cfg, existing);
+        const cfg = config();
+        cfg.boxInfo = boxInfo; cfg.replace = $('#replace').checked; cfg.allowNewBoxes = $('#allownew').checked; cfg.strictVariant = true;
+        const dbBoxes = new Set(must(await sb.rpc('box_list')).map((x) => boxKey(String(x))));
+        const dbBrands = must(await sb.rpc('public_brands')).map((x) => x.brand);
+        cfg.knownBrands = new Set([...KNOWN_BRANDS, ...dbBrands].map((b) => key(b)));
+        cfg.knownBoxes = cfg.replace ? new Set(boxFile) : new Set([...dbBoxes, ...boxFile]);
+        if (cfg.replace && !boxFile.size) cfg.allowNewBoxes = true;
+        if (!cfg.replace && !dbBoxes.size) cfg.allowNewBoxes = true;
+        const existing = cfg.replace ? new Set() : new Set(must(await sb.rpc('existing_keys')));
+        const a = analyze(s, cfg, existing);
         previewView(a, cfg, filename);
       } catch (e) { $('#preview').innerHTML = ''; $('#we').textContent = friendly(e); }
     };
   };
-  draw(0);
+  draw(pick ? pick.index : 0);
 }
 
 function previewView(a, cfg, filename) {
@@ -656,11 +743,16 @@ function previewView(a, cfg, filename) {
   $$('.tab', box).forEach((t) => (t.onclick = () => show(t.dataset.tab)));
   show(a.errors.length ? 'errors' : 'import');
   $('#go').onclick = async () => {
+    if (cfg.replace) {
+      const word = await new Promise((res) => { showDialog(`<h3>Replace the whole inventory?</h3><p>Everything currently in the inventory will be <b>deleted and replaced</b> by the <b>${fmt(n)}</b> records in <b>${esc(filename)}</b>. A backup Excel of the current inventory downloads first.</p><p>Type <b>REPLACE</b> to continue.</p><input id="rw" autocomplete="off"><div class="actions"><button class="btn" id="rn">Cancel</button><button class="btn danger" id="ry">Replace everything</button></div>`); $('#rn').onclick = () => { closeDialog(); res(''); }; $('#ry').onclick = () => { const v = $('#rw').value.trim(); closeDialog(); res(v); }; });
+      if (word !== 'REPLACE') { toast('Replace cancelled'); return; }
+    } else
     if (!(await confirmDialog(`Import <b>${fmt(n)}</b> records from <b>${esc(filename)}</b>? ${a.errors.length ? `<br>${fmt(a.errors.length)} rejected rows will be left out.` : ''}<br>You can undo the whole import from the dashboard.`, 'Import', false))) return;
     $('#go').disabled = true; $('#ge').textContent = '';
     let batchId = null;
     try {
       const skipped = a.candidates - n + a.errors.length;
+      if (cfg.replace) { $('#prog').textContent = 'Downloading a backup of the current inventory…'; await exportAll({}); }
       const b = must(await sb.from('import_batches').insert({ filename, mode: cfg.mode, total_rows: a.totalRows, imported: 0, skipped, flagged: flagged.length }).select('id').single());
       batchId = b.id;
       const rows = a.toImport.map((c) => toDbRow(c.rec, batchId));
@@ -669,11 +761,13 @@ function previewView(a, cfg, filename) {
         $('#prog').textContent = `Imported ${fmt(Math.min(i + 500, rows.length))} of ${fmt(rows.length)}…`;
       }
       must(await sb.from('import_batches').update({ imported: rows.length }).eq('id', batchId));
-      await audit(`Imported ${rows.length} records from Excel (${filename})`, null, `batch ${batchId}; skipped duplicates ${a.dupFile.length + (cfg.skipExisting ? a.dupDb.length : 0)}; rejected rows ${a.errors.length}; flagged ${flagged.length}`);
+      let removed = 0;
+      if (cfg.replace) { $('#prog').textContent = 'Removing the old records…'; const del = await sb.from('inventory').delete({ count: 'exact' }).or(`batch_id.is.null,batch_id.neq.${batchId}`); if (del.error) throw new Error('New records were added but the old ones could not be removed (' + friendly(del.error) + '). Use "Undo import" on the dashboard and try again.'); removed = del.count || 0; }
+      await audit(cfg.replace ? `Replaced the whole inventory: ${rows.length} records from ${filename} (${removed} old records removed)` : `Imported ${rows.length} records from Excel (${filename})`, null, `batch ${batchId}; skipped duplicates ${a.dupFile.length + (cfg.skipExisting ? a.dupDb.length : 0)}; rejected rows ${a.errors.length}; flagged ${flagged.length}`);
       brandsCache = null;
-      box.innerHTML = `<div class="banner ok">✅ Imported <b>${fmt(rows.length)}</b> records. <a href="#/admin/inventory">View inventory</a> · <a href="#/">Try a search</a></div>`;
+      box.innerHTML = `<div class="banner ok">✅ ${cfg.replace ? 'Inventory replaced: ' : 'Imported '}<b>${fmt(rows.length)}</b> records${cfg.replace ? ` (${fmt(removed)} old removed)` : ''}. <a href="#/admin/inventory">View inventory</a> · <a href="#/">Try a search</a></div>`;
     } catch (e) {
-      if (batchId) { await sb.from('inventory').delete().eq('batch_id', batchId); await sb.from('import_batches').delete().eq('id', batchId); }
+      if (batchId && !(cfg.replace && String(e.message).startsWith('New records were added'))) { await sb.from('inventory').delete().eq('batch_id', batchId); await sb.from('import_batches').delete().eq('id', batchId); }
       $('#ge').textContent = `Import failed and was rolled back: ${friendly(e)}`; $('#go').disabled = false;
     }
   };

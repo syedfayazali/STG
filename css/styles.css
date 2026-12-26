@@ -268,3 +268,11 @@ footer.site .credit .hl img { display: block; width: 56px; height: 56px; border-
 .hero { padding-top: clamp(18px, 3vw, 36px); }
 .bannerwrap { display: block; margin: 0 auto 8px; max-width: 900px; border-radius: 20px; overflow: hidden; border: 1.5px solid var(--edge-soft); box-shadow: 0 18px 50px rgba(0,0,0,.45); }
 .banner { display: block; width: 100%; height: auto; }
+
+.agprev { margin-top: 10px; max-height: 32vh; overflow: auto; display: grid; gap: 6px; }
+.agrow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); flex-wrap: wrap; }
+.agrow span { font-size: 13px; color: var(--muted); margin-left: auto; }
+.agrow.good { border-color: rgba(80,200,120,.55); } .agrow.warn { border-color: rgba(246,213,122,.6); } .agrow.bad { border-color: rgba(224,52,58,.7); opacity: .85; }
+.seg { display: flex; gap: 14px; padding: 10px 2px; } .seg label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#ag-newwrap[hidden] { display: none !important; }
+.seg label { white-space: nowrap; }
